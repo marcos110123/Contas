@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Controle de Contas Mensais</title>
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: { DEFAULT: '#0F172A' }, /* slate-900 */
+            accent: { DEFAULT: '#2563EB' }   /* blue-600 */
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <!-- Header -->
+  <header class="bg-primary text-white">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+      <h1 class="text-xl md:text-2xl font-semibold tracking-tight">💳 Controle de Contas Mensais</h1>
+      <div id="authArea" class="flex items-center gap-2">
+        <div id="userInfo" class="hidden items-center gap-3">
+          <img id="userAvatar" class="w-8 h-8 rounded-full ring-2 ring-white/30" src="" alt="">
+          <span id="userName" class="hidden md:inline text-sm opacity-90"></span>
+        </div>
+        <button id="loginBtn" class="px-3 py-2 rounded-lg bg-white text-primary text-sm font-medium hover:bg-white/90">Entrar com Google</button>
+        <button id="logoutBtn" class="hidden px-3 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-blue-700">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <main class="max-w-6xl mx-auto px-4 py-6">
+    <!-- Toolbar -->
+    <section class="mb-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <input id="filterMonth" type="month" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm" />
+        <select id="filterStatus" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm">
+          <option value="all">Status: Todos</option>
+          <option value="paid">Pagos</option>
+          <option value="unpaid">Pendentes</option>
+          <option value="overdue">Vencidos</option>
+        </select>
+        <select id="filterCategory" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm">
+          <option value="all">Categoria: Todas</option>
+          <option>Moradia</option>
+          <option>Transporte</option>
+          <option>Alimentação</option>
+          <option>Serviços</option>
+          <option>Saúde</option>
+          <option>Lazer</option>
+          <option>Impostos</option>
+          <option>Outros</option>
+        </select>
+        <input id="searchInput" type="search" placeholder="Buscar por título/observações..." class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm w-full md:w-64" />
+      </div>
+      <div class="flex flex-wrap md:justify-end items-center gap-2">
+        <button id="addBillBtn" class="px-3 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:bg-blue-700">+ Nova Conta</button>
+        <button id="exportCsvBtn" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm hover:bg-slate-100">Exportar CSV</button>
+        <button id="printBtn" class="px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm hover:bg-slate-100">Imprimir</button>
+      </div>
+    </section>
+
+    <!-- Summary Cards -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs text-slate-500">Total do Mês</div>
+        <div id="sumTotal" class="text-xl font-semibold">R$ 0,00</div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs text-slate-500">Pagas</div>
+        <div id="sumPaid" class="text-xl font-semibold">R$ 0,00</div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs text-slate-500">Pendentes</div>
+        <div id="sumUnpaid" class="text-xl font-semibold">R$ 0,00</div>
+      </div>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs text-slate-500">Vencidas</div>
+        <div id="sumOverdue" class="text-xl font-semibold">R$ 0,00</div>
+      </div>
+    </section>
+
+    <!-- Table -->
+    <section class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead class="bg-slate-50">
+            <tr class="text-left text-slate-600">
+              <th class="px-4 py-3 cursor-pointer sort" data-sort="title">Título ▲▼</th>
+              <th class="px-4 py-3 cursor-pointer sort" data-sort="category">Categoria ▲▼</th>
+              <th class="px-4 py-3 cursor-pointer sort" data-sort="dueDate">Vencimento ▲▼</th>
+              <th class="px-4 py-3 cursor-pointer sort" data-sort="amount">Valor ▲▼</th>
+              <th class="px-4 py-3">Pago?</th>
+              <th class="px-4 py-3">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+      <!-- Pagination (simple) -->
+      <div class="flex items-center justify-between px-4 py-3 border-t border-slate-200">
+        <div class="text-xs text-slate-500"><span id="pageInfo">0–0</span> de <span id="totalCount">0</span></div>
+        <div class="flex gap-2">
+          <button id="prevPage" class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-slate-100">Anterior</button>
+          <button id="nextPage" class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm hover:bg-slate-100">Próxima</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal -->
+  <div id="modalBackdrop" class="fixed inset-0 bg-black/40 hidden items-center justify-center p-4">
+    <div class="w-full max-w-xl bg-white rounded-2xl shadow-xl border border-slate-200">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+        <h2 id="modalTitle" class="text-lg font-semibold">Nova Conta</h2>
+        <button id="closeModal" class="p-2 hover:bg-slate-100 rounded-lg">&times;</button>
+      </div>
+      <form id="billForm" class="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+        <input type="hidden" id="billId" />
+        <div class="md:col-span-2">
+          <label class="text-sm text-slate-600">Título</label>
+          <input id="titleInput" required class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300" placeholder="Ex.: Energia, Internet..." />
+        </div>
+        <div>
+          <label class="text-sm text-slate-600">Valor (R$)</label>
+          <input id="amountInput" required type="number" step="0.01" min="0" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300" placeholder="0,00" />
+        </div>
+        <div>
+          <label class="text-sm text-slate-600">Categoria</label>
+          <select id="categoryInput" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300">
+            <option>Moradia</option>
+            <option>Transporte</option>
+            <option>Alimentação</option>
+            <option>Serviços</option>
+            <option>Saúde</option>
+            <option>Lazer</option>
+            <option>Impostos</option>
+            <option>Outros</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-sm text-slate-600">Vencimento</label>
+          <input id="dueDateInput" required type="date" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300" />
+        </div>
+        <div>
+          <label class="text-sm text-slate-600">Pago?</label>
+          <select id="paidInput" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300">
+            <option value="false">Não</option>
+            <option value="true">Sim</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-sm text-slate-600">Recorrência</label>
+          <select id="recurrenceInput" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300">
+            <option value="none">Nenhuma</option>
+            <option value="monthly">Mensal</option>
+          </select>
+        </div>
+        <div class="md:col-span-2">
+          <label class="text-sm text-slate-600">Observações</label>
+          <textarea id="notesInput" rows="3" class="mt-1 w-full px-3 py-2 rounded-lg border border-slate-300" placeholder="Opcional..."></textarea>
+        </div>
+        <div class="md:col-span-2 flex justify-end gap-2 pt-2">
+          <button type="button" id="cancelModal" class="px-4 py-2 rounded-lg border border-slate-300 hover:bg-slate-100">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-accent text-white hover:bg-blue-700">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script type="module">
+    // ===== Firebase (ESM via CDN) =====
+    // Troque pelas suas credenciais:
+    // ----------------------------------------------------
+     const firebaseConfig = {
+    apiKey: "AIzaSyBvOfalPK53wSp9dxQAF2hoQqVif2sxuVU",
+    authDomain: "contasmensais-7cb11.firebaseapp.com",
+    projectId: "contasmensais-7cb11",
+    storageBucket: "contasmensais-7cb11.firebasestorage.app",
+    messagingSenderId: "921834599698",
+    appId: "1:921834599698:web:3ba3c1888839b1e1922fcb"
+  };
+    // ----------------------------------------------------
+
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { 
+      getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut 
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore, collection, addDoc, updateDoc, deleteDoc, doc,
+      serverTimestamp, onSnapshot, query, orderBy, where, getDocs
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db   = getFirestore(app);
+    const provider = new GoogleAuthProvider();
+
+    // ===== Helpers =====
+    const $ = (sel) => document.querySelector(sel);
+    const fmtBRL = (v) => (new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v || 0)));
+    const today = () => new Date();
+    const toMonthKey = (d) => {
+      const dt = (d instanceof Date) ? d : new Date(d);
+      return String(dt.getFullYear()) + "-" + String(dt.getMonth()+1).padStart(2, '0');
+    };
+    const parseBool = (v) => (String(v) === "true");
+
+    // ===== UI Elements =====
+    const loginBtn = $("#loginBtn");
+    const logoutBtn = $("#logoutBtn");
+    const userInfo = $("#userInfo");
+    const userName = $("#userName");
+    const userAvatar = $("#userAvatar");
+
+    const filterMonth = $("#filterMonth");
+    const filterStatus = $("#filterStatus");
+    const filterCategory = $("#filterCategory");
+    const searchInput = $("#searchInput");
+
+    const addBillBtn = $("#addBillBtn");
+    const exportCsvBtn = $("#exportCsvBtn");
+    const printBtn = $("#printBtn");
+
+    const tableBody = $("#tableBody");
+    const totalCount = $("#totalCount");
+    const pageInfo = $("#pageInfo");
+    const prevPageBtn = $("#prevPage");
+    const nextPageBtn = $("#nextPage");
+
+    const sumTotal = $("#sumTotal");
+    const sumPaid = $("#sumPaid");
+    const sumUnpaid = $("#sumUnpaid");
+    const sumOverdue = $("#sumOverdue");
+
+    // Modal
+    const modalBackdrop = $("#modalBackdrop");
+    const modalTitle = $("#modalTitle");
+    const closeModalBtn = $("#closeModal");
+    const cancelModalBtn = $("#cancelModal");
+    const billForm = $("#billForm");
+    const billId = $("#billId");
+    const titleInput = $("#titleInput");
+    const amountInput = $("#amountInput");
+    const categoryInput = $("#categoryInput");
+    const dueDateInput = $("#dueDateInput");
+    const paidInput = $("#paidInput");
+    const recurrenceInput = $("#recurrenceInput");
+    const notesInput = $("#notesInput");
+
+    // ===== Auth Handlers =====
+    loginBtn.addEventListener("click", async () => {
+      try {
+        await signInWithPopup(auth, provider);
+      } catch (e) {
+        alert("Falha no login: " + e.message);
+      }
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      await signOut(auth);
+    });
+
+    let currentUser = null;
+    let unsubscribeBills = null;
+
+    onAuthStateChanged(auth, async (user) => {
+      currentUser = user || null;
+
+      if (user) {
+        // UI on
+        $("#loginBtn").classList.add("hidden");
+        $("#logoutBtn").classList.remove("hidden");
+        userInfo.classList.remove("hidden");
+        userAvatar.src = user.photoURL || "";
+        userName.textContent = user.displayName || user.email || "Usuário";
+
+        // Default month = atual
+        filterMonth.value = toMonthKey(today());
+
+        attachBillsListener();
+      } else {
+        // UI off
+        $("#loginBtn").classList.remove("hidden");
+        $("#logoutBtn").classList.add("hidden");
+        userInfo.classList.add("hidden");
+        tableBody.innerHTML = "";
+        totalCount.textContent = "0";
+        pageInfo.textContent = "0–0";
+        if (unsubscribeBills) unsubscribeBills();
+      }
+    });
+
+    // ===== Firestore: Listener =====
+    let localBills = [];
+    let sortKey = "dueDate";
+    let sortDir = "asc";
+    let page = 1;
+    const pageSize = 10;
+
+    function attachBillsListener() {
+      if (!currentUser) return;
+      if (unsubscribeBills) unsubscribeBills();
+
+      const baseRef = collection(db, "users", currentUser.uid, "bills");
+      const monthKey = filterMonth.value || toMonthKey(today());
+
+      // Carrega por mês selecionado
+      const q = query(
+        baseRef,
+        where("month", "==", monthKey),
+        orderBy("dueDate", "asc")
+      );
+
+      unsubscribeBills = onSnapshot(q, (snap) => {
+        localBills = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        render();
+      });
+    }
+
+    // ===== CRUD =====
+    function openModal(edit = null) {
+      modalBackdrop.classList.remove("hidden");
+      document.body.classList.add("overflow-hidden");
+      if (edit) {
+        modalTitle.textContent = "Editar Conta";
+        billId.value = edit.id;
+        titleInput.value = edit.title || "";
+        amountInput.value = (Number(edit.amount || 0)).toFixed(2);
+        categoryInput.value = edit.category || "Outros";
+        dueDateInput.value = edit.dueDate || toMonthKey(today()) + "-01";
+        paidInput.value = String(!!edit.paid);
+        recurrenceInput.value = edit.recurrence || "none";
+        notesInput.value = edit.notes || "";
+      } else {
+        modalTitle.textContent = "Nova Conta";
+        billId.value = "";
+        titleInput.value = "";
+        amountInput.value = "";
+        categoryInput.value = "Outros";
+        dueDateInput.value = new Date().toISOString().slice(0,10);
+        paidInput.value = "false";
+        recurrenceInput.value = "none";
+        notesInput.value = "";
+      }
+    }
+    function closeModal() {
+      modalBackdrop.classList.add("hidden");
+      document.body.classList.remove("overflow-hidden");
+    }
+    addBillBtn.addEventListener("click", () => openModal());
+    closeModalBtn.addEventListener("click", closeModal);
+    cancelModalBtn.addEventListener("click", closeModal);
+    modalBackdrop.addEventListener("click", (e) => {
+      if (e.target === modalBackdrop) closeModal();
+    });
+
+    billForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!currentUser) return;
+
+      const payload = {
+        title: titleInput.value.trim(),
+        amount: Number(amountInput.value || 0),
+        category: categoryInput.value,
+        dueDate: dueDateInput.value,   // YYYY-MM-DD
+        month: toMonthKey(dueDateInput.value),
+        paid: parseBool(paidInput.value),
+        recurrence: recurrenceInput.value, // 'none' | 'monthly'
+        notes: notesInput.value.trim(),
+        updatedAt: serverTimestamp(),
+      };
+      if (!payload.title || !payload.dueDate) {
+        alert("Preencha título e vencimento.");
+        return;
+      }
+
+      try {
+        if (billId.value) {
+          await updateDoc(doc(db, "users", currentUser.uid, "bills", billId.value), payload);
+        } else {
+          payload.createdAt = serverTimestamp();
+          await addDoc(collection(db, "users", currentUser.uid, "bills"), payload);
+
+          // Se recorrente mensal e o mês visível é diferente do vencimento atual, não geramos aqui.
+          // Estratégia: duplicar automaticamente a próxima competência quando marcar como pago (abaixo).
+        }
+        closeModal();
+      } catch (err) {
+        alert("Erro ao salvar: " + err.message);
+      }
+    });
+
+    async function togglePaid(bill) {
+      if (!currentUser) return;
+      const newPaid = !bill.paid;
+      try {
+        await updateDoc(doc(db, "users", currentUser.uid, "bills", bill.id), {
+          paid: newPaid,
+          updatedAt: serverTimestamp()
+        });
+
+        // Se marcou como pago e é recorrente mensal, gera próxima competência automaticamente
+        if (newPaid && bill.recurrence === "monthly" && bill.dueDate) {
+          const dt = new Date(bill.dueDate + "T00:00:00");
+          dt.setMonth(dt.getMonth() + 1);
+          const next = {
+            ...bill,
+            paid: false,
+            dueDate: dt.toISOString().slice(0,10),
+            month: toMonthKey(dt),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          };
+          // limpar campos que não devem copiar
+          delete next.id;
+          await addDoc(collection(db, "users", currentUser.uid, "bills"), next);
+        }
+      } catch (e) {
+        alert("Erro ao alterar status: " + e.message);
+      }
+    }
+
+    async function removeBill(id) {
+      if (!currentUser) return;
+      if (!confirm("Tem certeza que deseja excluir esta conta?")) return;
+      try {
+        await deleteDoc(doc(db, "users", currentUser.uid, "bills", id));
+      } catch (e) {
+        alert("Erro ao excluir: " + e.message);
+      }
+    }
+
+    // ===== Render =====
+    function isOverdue(b) {
+      const now = new Date();
+      const d = new Date(b.dueDate + "T23:59:59");
+      return !b.paid && d < now;
+    }
+
+    function applyFiltersAndSort() {
+      let list = [...localBills];
+
+      // status
+      const st = filterStatus.value;
+      if (st === "paid") list = list.filter(x => !!x.paid);
+      if (st === "unpaid") list = list.filter(x => !x.paid);
+      if (st === "overdue") list = list.filter(x => isOverdue(x));
+
+      // categoria
+      if (filterCategory.value !== "all") {
+        list = list.filter(x => (x.category || "Outros") === filterCategory.value);
+      }
+
+      // busca
+      const q = (searchInput.value || "").toLowerCase();
+      if (q) {
+        list = list.filter(x => 
+          (x.title || "").toLowerCase().includes(q) ||
+          (x.notes || "").toLowerCase().includes(q)
+        );
+      }
+
+      // sort
+      list.sort((a,b) => {
+        const dir = (sortDir === "asc") ? 1 : -1;
+        const ka = a[sortKey];
+        const kb = b[sortKey];
+        if (sortKey === "amount") return (Number(ka) - Number(kb)) * dir;
+        if (sortKey === "dueDate") return (new Date(ka) - new Date(kb)) * dir;
+        return String(ka || "").localeCompare(String(kb || "")) * dir;
+      });
+
+      return list;
+    }
+
+    function renderSummary(list) {
+      const total = list.reduce((s,x) => s + Number(x.amount||0), 0);
+      const paid = list.filter(x => x.paid).reduce((s,x) => s + Number(x.amount||0), 0);
+      const unpaidList = list.filter(x => !x.paid);
+      const unpaid = unpaidList.reduce((s,x) => s + Number(x.amount||0), 0);
+      const overdue = unpaidList.filter(isOverdue).reduce((s,x) => s + Number(x.amount||0), 0);
+
+      sumTotal.textContent = fmtBRL(total);
+      sumPaid.textContent = fmtBRL(paid);
+      sumUnpaid.textContent = fmtBRL(unpaid);
+      sumOverdue.textContent = fmtBRL(overdue);
+    }
+
+    function render() {
+      const list = applyFiltersAndSort();
+      renderSummary(list);
+
+      // paginação
+      const total = list.length;
+      totalCount.textContent = String(total);
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      page = Math.min(page, totalPages);
+      const start = (page - 1) * pageSize;
+      const end = Math.min(start + pageSize, total);
+      pageInfo.textContent = (total === 0) ? "0–0" : `${start+1}–${end}`;
+      prevPageBtn.disabled = page <= 1;
+      nextPageBtn.disabled = page >= totalPages;
+
+      const slice = list.slice(start, end);
+
+      tableBody.innerHTML = slice.map(b => {
+        const overdue = isOverdue(b);
+        return `
+          <tr class="${overdue ? 'bg-red-50' : ''}">
+            <td class="px-4 py-3">
+              <div class="font-medium">${escapeHtml(b.title || '')}</div>
+              ${b.notes ? `<div class="text-xs text-slate-500 mt-0.5">${escapeHtml(b.notes)}</div>` : ''}
+              ${b.recurrence === 'monthly' ? `<span class="inline-block text-[10px] px-1.5 py-0.5 mt-1 bg-blue-100 text-blue-700 rounded">Mensal</span>` : ''}
+            </td>
+            <td class="px-4 py-3">${escapeHtml(b.category || 'Outros')}</td>
+            <td class="px-4 py-3">${formatDateBR(b.dueDate)}</td>
+            <td class="px-4 py-3">${fmtBRL(b.amount)}</td>
+            <td class="px-4 py-3">
+              <button data-id="${b.id}" class="togglePaid px-2 py-1 rounded-lg text-xs ${b.paid ? 'bg-green-600 text-white' : 'bg-slate-200 text-slate-700'}">
+                ${b.paid ? 'Pago' : 'Pendente'}
+              </button>
+            </td>
+            <td class="px-4 py-3">
+              <div class="flex items-center gap-2">
+                <button data-id="${b.id}" class="editBill px-2 py-1 rounded-lg border border-slate-300 text-xs hover:bg-slate-100">Editar</button>
+                <button data-id="${b.id}" class="deleteBill px-2 py-1 rounded-lg border border-red-300 text-red-700 text-xs hover:bg-red-50">Excluir</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      // wire actions
+      tableBody.querySelectorAll(".togglePaid").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const bill = localBills.find(x => x.id === btn.dataset.id);
+          if (bill) togglePaid(bill);
+        });
+      });
+      tableBody.querySelectorAll(".editBill").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const bill = localBills.find(x => x.id === btn.dataset.id);
+          if (bill) openModal(bill);
+        });
+      });
+      tableBody.querySelectorAll(".deleteBill").forEach(btn => {
+        btn.addEventListener("click", () => removeBill(btn.dataset.id));
+      });
+    }
+
+    // ===== Sorting & Pagination =====
+    document.querySelectorAll(".sort").forEach(th => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.sort;
+        if (sortKey === key) sortDir = (sortDir === "asc" ? "desc" : "asc");
+        else { sortKey = key; sortDir = "asc"; }
+        render();
+      });
+    });
+    prevPageBtn.addEventListener("click", () => { page = Math.max(1, page-1); render(); });
+    nextPageBtn.addEventListener("click", () => { page = page+1; render(); });
+
+    // ===== Filters =====
+    filterMonth.addEventListener("change", () => {
+      page = 1;
+      attachBillsListener();
+    });
+    filterStatus.addEventListener("change", () => { page = 1; render(); });
+    filterCategory.addEventListener("change", () => { page = 1; render(); });
+    searchInput.addEventListener("input", debounce(() => { page = 1; render(); }, 200));
+
+    // ===== Export & Print =====
+    exportCsvBtn.addEventListener("click", () => {
+      const list = applyFiltersAndSort();
+      const rows = [
+        ["Título","Categoria","Vencimento","Valor (R$)","Pago","Recorrência","Observações"],
+        ...list.map(b => [
+          b.title || "", b.category || "", formatDateBR(b.dueDate), String(b.amount || 0).replace('.',','), b.paid ? "Sim" : "Não", b.recurrence === "monthly" ? "Mensal" : "Nenhuma", (b.notes||"").replace(/\n/g,' ')
+        ])
+      ];
+      const csv = rows.map(r => r.map(safeCsv).join(";")).join("\n");
+      downloadFile(`contas_${filterMonth.value||toMonthKey(today())}.csv`, "text/csv;charset=utf-8;", csv);
+    });
+
+    printBtn.addEventListener("click", () => window.print());
+
+    // ===== Utilities =====
+    function formatDateBR(iso) {
+      if (!iso) return "";
+      const [y,m,d] = iso.split("-");
+      return `${d}/${m}/${y}`;
+    }
+    function safeCsv(val) {
+      const s = String(val ?? "");
+      if (/[;"\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+      return s;
+    }
+    function downloadFile(filename, mime, content) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+    function debounce(fn, wait=200) {
+      let t;
+      return (...args) => {
+        clearTimeout(t);
+        t = setTimeout(() => fn.apply(this, args), wait);
+      };
+    }
+    function escapeHtml(s) {
+      return String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
+    }
+
+    // ===== Gate: Bloquear interação sem login =====
+    document.addEventListener("click", (e) => {
+      const protectedSelectors = ["#addBillBtn", "#exportCsvBtn", "#printBtn", ".togglePaid", ".editBill", ".deleteBill"];
+      if (!currentUser && protectedSelectors.some(sel => e.target.closest(sel))) {
+        e.preventDefault();
+        alert("Faça login para usar o sistema.");
+      }
+    });
+  </script>
+</body>
+</html>
